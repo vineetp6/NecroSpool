@@ -1,0 +1,111 @@
+:root {
+  --fg: #33ff66;
+  --dim: #1f9c40;
+  --bg: #020a04;
+  --panel: #04140a;
+  --warn: #ffd23f;
+  --bad: #ff4d4d;
+  --glow: 0 0 6px rgba(51, 255, 102, .65);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #000; color: var(--fg); }
+body {
+  font: 15px/1.35 "VT323", "Lucida Console", "Courier New", monospace;
+  min-height: 100vh;
+}
+.crt {
+  position: relative; min-height: 100vh; padding: 12px 16px 20px;
+  background: radial-gradient(ellipse at center, #06200e 0%, var(--bg) 75%);
+  text-shadow: var(--glow);
+  animation: flicker 6s infinite;
+}
+.crt::before { /* scanlines */
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 10;
+  background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,.28) 3px);
+}
+.crt::after { /* vignette */
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 11;
+  box-shadow: inset 0 0 140px rgba(0,0,0,.85);
+}
+@keyframes flicker { 0%, 100% { opacity: 1 } 50% { opacity: .985 } 52% { opacity: .96 } 54% { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .crt { animation: none; } }
+
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+h1 { font-size: 24px; margin: 0; letter-spacing: 2px; font-weight: normal; }
+.dim { color: var(--dim); }
+.modes { display: flex; gap: 6px; align-items: center; }
+.bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.topbar { flex-wrap: wrap; gap: 8px; }
+
+.grid3 { display: grid; grid-template-columns: minmax(300px, 1.1fr) minmax(300px, 1fr) minmax(300px, 1fr); gap: 12px; }
+@media (max-width: 1100px) { .grid3 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .grid3 { grid-template-columns: 1fr; } }
+.side { display: flex; flex-direction: column; gap: 12px; }
+.panel { border: 1px solid var(--dim); background: var(--panel); padding: 8px 10px; box-shadow: 0 0 10px rgba(51,255,102,.15) inset; }
+.panel-title { display: flex; justify-content: space-between; align-items: center; color: var(--dim); border-bottom: 1px dashed var(--dim); margin: 6px 0; letter-spacing: 1px; }
+.panel-title:first-child { margin-top: 0; }
+
+.editor { display: flex; height: 340px; border: 1px solid var(--dim); background: #010603; }
+#gutter, #code { margin: 0; padding: 6px; font: inherit; line-height: 1.35; white-space: pre; }
+#gutter { width: 3.6em; overflow: hidden; text-align: right; color: var(--dim); border-right: 1px solid var(--dim); user-select: none; }
+#gutter .cur { color: #000; background: var(--fg); text-shadow: none; }
+#gutter .err { color: #000; background: var(--bad); text-shadow: none; }
+#code { flex: 1; color: var(--fg); background: transparent; border: 0; outline: 0; resize: none; overflow: auto; text-shadow: inherit; caret-color: var(--fg); }
+
+button, select {
+  font: inherit; color: var(--fg); background: #000; border: 1px solid var(--fg);
+  padding: 2px 10px; cursor: pointer; text-shadow: var(--glow); letter-spacing: 1px;
+}
+button:hover:not(:disabled), button:focus-visible { background: var(--fg); color: #000; text-shadow: none; outline: 0; }
+button:disabled { color: var(--dim); border-color: var(--dim); cursor: not-allowed; }
+.tab.active { background: var(--fg); color: #000; text-shadow: none; }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.hidden { display: none !important; }
+.statusbar { margin-top: 8px; padding: 2px 6px; border: 1px solid var(--dim); min-height: 1.6em; }
+.statusbar.bad { color: var(--bad); border-color: var(--bad); text-shadow: 0 0 6px rgba(255,77,77,.6); }
+
+table { width: 100%; border-collapse: collapse; }
+th { color: var(--dim); font-weight: normal; text-align: left; }
+td, th { padding: 0 6px; }
+tr.changed td { background: var(--fg); color: #000; text-shadow: none; }
+.flags { display: flex; gap: 8px; flex-wrap: wrap; }
+.flag { border: 1px solid var(--dim); padding: 0 8px; color: var(--dim); }
+.flag.on { color: #000; background: var(--fg); border-color: var(--fg); text-shadow: none; }
+#stack tbody tr:first-child td { color: var(--warn); }
+
+.console, .out { margin: 0; white-space: pre-wrap; word-break: break-word; overflow: auto; }
+.console { min-height: 90px; max-height: 140px; }
+.bottom { margin-top: 12px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.pane { display: none; }
+.pane.active { display: block; }
+.pane .out { min-height: 140px; max-height: 280px; }
+.pane-actions { display: flex; gap: 8px; margin-bottom: 6px; align-items: center; }
+.warn { color: var(--warn); }
+.bad { color: var(--bad); }
+.title-bad { color: var(--bad); font-size: 18px; }
+.dumps { display: grid; grid-template-columns: 280px 1fr; gap: 10px; }
+#dump-list { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }
+#dump-list li { cursor: pointer; padding: 1px 4px; border-bottom: 1px dotted var(--dim); }
+#dump-list li:hover, #dump-list li.sel { background: var(--fg); color: #000; text-shadow: none; }
+
+/* ---- inspector / co-pilot */
+.sub-title { color: var(--dim); margin: 6px 0 2px; letter-spacing: 1px; }
+.inspector, .copilot { min-width: 0; }
+.inspector table td, .inspector table th { white-space: nowrap; }
+#insp-vars, #insp-jcl, #insp-cpu { max-height: 460px; overflow: auto; }
+.small { font-size: 13px; min-height: 40px; max-height: 120px; }
+.small-tabs { margin: 8px 0; }
+.copilot .pane .out { min-height: 260px; max-height: 420px; }
+.note-row { display: grid; grid-template-columns: 3.2em 1fr; gap: 6px; border-bottom: 1px dotted var(--dim); padding: 1px 0; }
+.note-row .code { color: var(--dim); white-space: pre; overflow: hidden; text-overflow: ellipsis; grid-column: 2; }
+.note-row .note { grid-column: 2; }
+.note-row.fault { background: rgba(255, 77, 77, .18); }
+.note-row.fault .ln { color: var(--bad); }
+.diff-add { color: #7dff9a; }
+.diff-del { color: var(--bad); }
+.diff-hunk { color: var(--warn); }
+.trace-frame { color: var(--warn); }
+tr.bad td { color: var(--bad); }
+.panel-title { gap: 14px; flex-wrap: wrap; }
+.panel-title .dim { font-size: 13px; }

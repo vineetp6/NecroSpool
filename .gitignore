@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+.venv/
+jobs/failed/*
+!jobs/failed/.gitkeep
+jobs/repaired/
+jobs/repair_logs/
+jobs/patched/
+

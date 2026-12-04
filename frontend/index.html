@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NECROSPOOL // MAINFRAME + 8086 LAB</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="crt">
+  <header class="topbar">
+    <h1>NECROSPOOL <span class="dim">// 8086 &amp; MAINFRAME LAB</span></h1>
+    <div class="bar">
+      <label>LANG <select id="lang" aria-label="Language"></select></label>
+      <label>PRESET <select id="samples" aria-label="Preset programs"></select></label>
+      <button id="btn-buggy" title="Load a broken legacy job for this language">LOAD BUGGY</button>
+      <div id="mode-toggle" class="modes hidden" role="group" aria-label="Repair mode">
+        MODE:
+        <button id="mode-offline" class="tab active">OFFLINE</button>
+        <button id="mode-crew" class="tab">KIRO CREW</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid3">
+    <section class="panel editor-panel">
+      <div class="panel-title"><span id="editor-title">SOURCE</span></div>
+      <div class="editor">
+        <pre id="gutter" aria-hidden="true"></pre>
+        <textarea id="code" spellcheck="false" wrap="off" aria-label="Source editor"></textarea>
+      </div>
+      <div class="controls" id="controls-run">
+        <button id="btn-load">LOAD</button>
+        <button id="btn-step">STEP</button>
+        <button id="btn-step10">STEP x10</button>
+        <button id="btn-run">RUN</button>
+        <button id="btn-reset">RESET</button>
+      </div>
+      <div class="controls hidden" id="controls-jcl">
+        <button id="btn-submit">SUBMIT JOB</button>
+      </div>
+      <div id="statusbar" class="statusbar">READY.</div>
+    </section>
+
+    <section class="panel inspector">
+      <div class="panel-title"><span>LIVE STATE INSPECTOR</span><span id="insp-kind" class="dim"></span></div>
+
+      <div id="insp-cpu">
+        <div class="sub-title">REGISTERS</div>
+        <table id="regs"><thead><tr><th>REG</th><th>HEX</th><th>DEC</th><th id="regs-extra">H / L</th></tr></thead><tbody></tbody></table>
+        <div class="sub-title" id="flags-title">FLAGS</div>
+        <div id="flags" class="flags"></div>
+        <div class="sub-title">STACK <span id="stack-info" class="dim"></span></div>
+        <table id="stack"><thead><tr><th>ADDR</th><th>VALUE</th></tr></thead><tbody></tbody></table>
+      </div>
+
+      <div id="insp-vars" class="hidden">
+        <div class="sub-title">VARIABLES</div>
+        <table id="vars"><thead><tr><th>NAME</th><th>VALUE</th></tr></thead><tbody></tbody></table>
+        <div class="sub-title">CALL STACK <span id="frames-info" class="dim"></span></div>
+        <table id="frames"><thead><tr><th>#</th><th>FRAME</th><th>CALLED AT</th></tr></thead><tbody></tbody></table>
+        <div class="sub-title">MEMORY</div>
+        <table id="memory"><thead></thead><tbody></tbody></table>
+      </div>
+
+      <div id="insp-jcl" class="hidden">
+        <div class="sub-title">JOB STEPS</div>
+        <table id="steps"><thead><tr><th>STEP</th><th>PGM</th><th>STATUS</th><th>RC</th><th>ABEND</th></tr></thead><tbody></tbody></table>
+        <div class="sub-title">DD CARDS</div>
+        <table id="dds"><thead><tr><th>STEP</th><th>DD</th><th>TYPE</th><th>RECS</th></tr></thead><tbody></tbody></table>
+        <div class="sub-title">RETURN CODES / JCL ERRORS</div>
+        <pre id="rcs" class="out small"></pre>
+      </div>
+
+      <div class="sub-title">SPOOL / CONSOLE</div>
+      <pre id="console" class="console"></pre>
+    </section>
+
+    <section class="panel copilot">
+      <div class="panel-title"><span>CO-PILOT &amp; REPAIR FEED</span><span id="mode-badge" class="dim">OFFLINE</span></div>
+      <div class="controls">
+        <button id="btn-explain">EXPLAIN LINES</button>
+        <button id="btn-repair" disabled>AUTO-REPAIR</button>
+        <button id="btn-apply" disabled>APPLY PATCH &amp; RE-RUN</button>
+      </div>
+      <div class="tabs small-tabs" id="cp-tabs">
+        <button class="tab active" data-pane="cp-analysis">ANALYSIS</button>
+        <button class="tab" data-pane="cp-lines">LINES</button>
+        <button class="tab" data-pane="cp-diff">DIFF</button>
+        <button class="tab" data-pane="cp-log">REPAIR LOG</button>
+      </div>
+      <div id="cp-analysis" class="pane active"><pre class="out">NO FAULTS. SYSTEM NOMINAL.</pre></div>
+      <div id="cp-lines" class="pane"><div id="line-notes" class="out">PRESS "EXPLAIN LINES".</div></div>
+      <div id="cp-diff" class="pane"><pre id="diff-view" class="out">NO PATCH YET.</pre></div>
+      <div id="cp-log" class="pane"><pre id="crew-log" class="out">NO REPAIR REQUESTED.</pre></div>
+    </section>
+  </main>
+
+  <section class="panel bottom">
+    <div class="tabs" id="bottom-tabs">
+      <button class="tab active" data-pane="pane-job">JOB LOG</button>
+      <button class="tab" data-pane="pane-dumps">CRASH DUMPS</button>
+    </div>
+    <div id="pane-job" class="pane active"><pre id="job-log" class="out">NO JOB SUBMITTED.</pre></div>
+    <div id="pane-dumps" class="pane">
+      <div class="pane-actions"><button id="btn-refresh">REFRESH</button><span id="repair-target" class="dim"></span></div>
+      <div class="dumps"><ul id="dump-list"></ul><pre id="dump-view" class="out">SELECT A DUMP.</pre></div>
+    </div>
+  </section>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
