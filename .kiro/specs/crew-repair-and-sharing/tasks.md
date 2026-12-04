@@ -1,0 +1,23 @@
+# Tasks: two-mode repair, Crew loop, sharing, gallery
+
+- [x] 1. Provider seam (R1)
+  - [x] 1.1 `RepairProvider` interface, `get_provider`, lazy `load_crew`
+  - [x] 1.2 `/api/config`, mode argument on `/api/explain` and `/api/repair`
+  - [x] 1.3 UI mode toggle, hidden when Crew is unavailable
+- [x] 2. Offline repair (R2)
+  - [x] 2.1 Patchers per language and unified diff
+  - [x] 2.2 Verification by re-run, honest NOT REPAIRED
+  - [x] 2.3 Markdown report builder and REPORT tab
+- [x] 3. Crew adapter (R3)
+  - [x] 3.1 Spool, marker and poll with re-verification
+  - [x] 3.2 `CrewAgent` loop with a visible multi-step plan and 3-iteration cap
+  - [x] 3.3 HTTP simulator verification with in-process fallback
+  - [x] 3.4 Watcher CLI (`--pending`, `--watch`)
+- [x] 4. Kiro automation (R4)
+  - [x] 4.1 Steering: Crew playbook
+  - [x] 4.2 Hooks: SessionStart, PostFileCreate, Stop
+  - [x] 4.3 Hook scripts that are silent no-ops when Crew is off
+- [x] 5. Share (R5): bundle, token, markdown, API, UI dialog, permalink open
+- [x] 6. Gallery (R6): 15 entries, API that hides answers, drawer UI
+- [x] 7. Tests for each requirement
+- [ ] 8. Future: a real LLM-backed Crew agent that follows the steering file, and signed share links

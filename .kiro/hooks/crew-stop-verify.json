@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Crew: verify before stopping",
+      "description": "Before the agent ends its turn, re-run every Crew-requested patch in the simulator. If a job still fails (RC != 0) the hook asks the agent to keep working, at most 3 times per dump.",
+      "trigger": "Stop",
+      "action": { "type": "command", "command": "python .kiro/hooks/crew_stop_check.py" },
+      "timeout": 120
+    }
+  ]
+}

@@ -15,8 +15,9 @@ from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import dumps, presets
+from . import dumps, gallery, presets, share
 from .cpu import CPU, AsmError, assemble
+from .datasets import CATALOG
 from .explain import explain
 from .jcl import run_job
 from .langs import LANGS, run_program
@@ -54,6 +55,18 @@ class RunReq(BaseModel):
     source: str = Field(max_length=65536)
     max_steps: int | None = Field(None, ge=1, le=1_000_000)
     persist: bool = True
+    datasets: dict[str, list[str]] | None = Field(None, description="seed datasets (DD name -> records) for a standalone run")
+
+
+class ShareReq(BaseModel):
+    lang: str = Field(max_length=10)
+    source: str = Field(max_length=65536)
+    title: str | None = Field(None, max_length=120)
+    datasets: dict[str, list[str]] | None = None
+
+
+class OpenShareReq(BaseModel):
+    token: str = Field(max_length=130_000)
 
 
 class ExplainReq(BaseModel):
@@ -181,7 +194,7 @@ def run(req: RunReq):
         res.pop("failed_step", None)
         res["lang"] = "jcl"
         return res
-    res = run_program(req.lang, req.source, req.max_steps)
+    res = run_program(req.lang, req.source, req.max_steps, datasets=req.datasets)
     snap = res.pop("snapshot", None)
     res["dump_id"], res["explanation"] = None, None
     fault = res["fault"]
@@ -194,6 +207,43 @@ def run(req: RunReq):
                 payload.update(state=res["state"], stack_trace=res["stack_trace"], trace=res["trace_tail"], output=res["output"])
             res["dump_id"] = dumps.write_dump(payload)["id"]
     return res
+
+
+@app.get("/api/gallery")
+def get_gallery():
+    return [{k: v for k, v in g.items() if k != "expect"} for g in gallery.G]
+
+
+@app.get("/api/catalog")
+def get_catalog():
+    return CATALOG.view()
+
+
+@app.post("/api/catalog/reset")
+def reset_catalog():
+    with _lock:
+        CATALOG.reset()
+    return CATALOG.view()
+
+
+@app.post("/api/share")
+def share_dump(req: ShareReq):
+    """Serialize language, source and the failing state into a URL-safe token plus .json/.md bundles."""
+    try:
+        with _lock:
+            bundle = share.build_bundle(req.lang, req.source, req.datasets, req.title)
+        token = share.encode(bundle)
+    except share.ShareError as e:
+        raise HTTPException(422, str(e))
+    return {"token": token, "hash": "#share=" + token, "bundle": bundle, "markdown": share.to_markdown(bundle), "bytes": len(token)}
+
+
+@app.post("/api/share/open")
+def open_share(req: OpenShareReq):
+    try:
+        return {"bundle": share.decode(req.token)}
+    except share.ShareError as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/explain")

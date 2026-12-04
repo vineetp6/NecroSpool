@@ -109,3 +109,22 @@ tr.changed td { background: var(--fg); color: #000; text-shadow: none; }
 tr.bad td { color: var(--bad); }
 .panel-title { gap: 14px; flex-wrap: wrap; }
 .panel-title .dim { font-size: 13px; }
+
+/* ---- gallery, share, markdown report */
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 94vw); z-index: 20; overflow: auto; padding: 12px 14px;
+  background: #020d06; border-left: 2px solid var(--fg); box-shadow: -8px 0 30px rgba(0, 0, 0, .8); }
+.drawer-head { display: flex; justify-content: space-between; align-items: center; font-size: 20px; margin-bottom: 8px; }
+.card { border: 1px solid var(--dim); padding: 8px 10px; margin: 0 0 10px; background: var(--panel); }
+.card h3 { margin: 0 0 4px; font-size: 18px; font-weight: normal; }
+.card p { margin: 4px 0; }
+.badge { display: inline-block; border: 1px solid var(--fg); padding: 0 6px; margin-right: 6px; font-size: 13px; }
+.badge.EASY { color: var(--fg); } .badge.MEDIUM { color: var(--warn); border-color: var(--warn); } .badge.HARD { color: var(--bad); border-color: var(--bad); }
+.hint { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8px; }
+#share-link { width: 100%; margin: 8px 0; font: inherit; color: var(--fg); background: #000; border: 1px solid var(--fg); padding: 3px 6px; }
+.md h1, .md h2, .md h3 { font-weight: normal; margin: 8px 0 2px; color: var(--fg); }
+.md h1 { font-size: 20px; } .md h2 { font-size: 17px; border-bottom: 1px dashed var(--dim); } .md h3 { font-size: 15px; color: var(--warn); }
+.md p, .md li { margin: 2px 0; } .md ul, .md ol { margin: 2px 0 2px 18px; padding: 0; }
+.md pre { background: #010603; border: 1px solid var(--dim); padding: 4px 6px; margin: 4px 0; overflow: auto; white-space: pre; }
+.md table { margin: 4px 0; } .md td, .md th { border-bottom: 1px dotted var(--dim); }
+.md code { color: var(--warn); }
+#catalog td, #lineage td { white-space: nowrap; }

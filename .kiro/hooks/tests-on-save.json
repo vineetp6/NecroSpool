@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run the fast tests after backend edits",
+      "description": "When the agent saves a backend Python file, run the test suite (stops at the first failure) and send any failure back to the agent.",
+      "trigger": "PostFileSave",
+      "matcher": "backend[\\\\/](app|adapters)[\\\\/].*\\.py$",
+      "action": { "type": "command", "command": "python -m pytest backend/tests -q -x -p no:cacheprovider" },
+      "timeout": 240
+    }
+  ]
+}

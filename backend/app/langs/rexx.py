@@ -23,7 +23,7 @@ def statements(src: str) -> list[tuple[int, str]]:
 
 class Rexx(BlockInterp):
     lang = "rexx"
-    ident = r"[A-Za-z_@#$!?][\w@#$!?]*"
+    ident = r"[A-Za-z_@#$!?][\w@#$!?.]*"  # a dot makes a compound symbol: STEM.1, STEM.I, STEM.KEY
 
     def __init__(self, source, **kw):
         super().__init__(source, **kw)
@@ -32,11 +32,30 @@ class Rexx(BlockInterp):
         self.args: list[list] = [[]]
         self.labels = {t[:-1].upper(): i for i, (_, t) in enumerate(self.T) if re.fullmatch(r"[A-Za-z_]\w*:", t)}
 
+    def key(self, n: str) -> str:
+        """Compound symbol resolution: each tail piece that is a variable is replaced by its value."""
+        stem, dot, tail = n.partition(".")
+        if not dot or not tail:
+            return n
+        return stem + "." + ".".join(fmt(self.vars[p]) if p and not p.isdigit() and p in self.vars else p for p in tail.split("."))
+
     def lookup(self, name):
         n = name.upper()
-        return self.vars.get(n, n)
+        k = self.key(n)
+        if k in self.vars: return self.vars[k]
+        stem = k.partition(".")[0] + "."
+        return self.vars[stem] if "." in k and k != stem and stem in self.vars else k  # stem default, else the derived name
 
-    def assign(self, name, v): self.vars[name.upper()] = v
+    def assign(self, name, v):
+        k = self.key(name.upper())
+        if k.endswith(".") and len(k) > 1:  # STEM. = value sets every member
+            for x in [x for x in self.vars if x.startswith(k)]: del self.vars[x]
+        self.vars[k] = v
+
+    def drop(self, names: str):
+        for tok in names.upper().split():
+            k = self.key(tok)
+            for x in [x for x in self.vars if x == k or (k.endswith(".") and x.startswith(k))]: del self.vars[x]
 
     def call(self, name, args):
         n = name.upper()
@@ -84,6 +103,7 @@ class Rexx(BlockInterp):
         if u == "SAY" or u.startswith("SAY "):
             self.emit((fmt(self.ev(t[4:])) if t[4:].strip() else "") + "\n")
         elif u == "NOP": pass
+        elif u.startswith("DROP "): self.drop(t[5:])
         elif u == "PROCEDURE" or u.startswith("PROCEDURE "): self.vars = {}
         elif u.startswith("PARSE "):
             m = re.match(r"^PARSE\s+(?:UPPER\s+)?(VAR|VALUE|ARG|PULL)\s*(.*)$", t, re.I)
@@ -107,10 +127,18 @@ class Rexx(BlockInterp):
             raise Stop()
         elif u == "LEAVE": raise Leave()
         elif u == "ITERATE": raise Iterate()
-        elif m := re.match(r"^([A-Za-z_@#$!?][\w@#$!?]*)\s*=(?!=)\s*(.*)$", t):
+        elif m := re.match(r"^([A-Za-z_@#$!?][\w@#$!?.]*)\s*=(?!=)\s*(.*)$", t):
             self.assign(m.group(1), self.ev(m.group(2)))
         else:
             raise Abend("SYNTAX_ERROR", f"Unsupported REXX instruction: {t}")
 
     def view(self):
-        return {"vars": dict(self.vars), "stack": [dict(f) for f in reversed(self.frames)], "memory": []}
+        stems: dict = {}
+        for k, v in self.vars.items():
+            stem, dot, tail = k.partition(".")
+            if dot:
+                s = stems.setdefault(stem + ".", {"default": None, "members": {}})
+                if tail: s["members"][tail] = v
+                else: s["default"] = v
+        return {"vars": {k: v for k, v in self.vars.items() if "." not in k}, "stems": stems,
+                "stack": [dict(f) for f in reversed(self.frames)], "memory": []}

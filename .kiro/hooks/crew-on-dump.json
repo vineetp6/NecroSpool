@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Crew: new crash dump",
+      "description": "When the agent creates a dump in jobs/failed/, run the Crew loop for it. (Kiro file triggers only see changes the agent makes; dumps written by the running app are picked up by 'python .kiro/hooks/crew_watch.py --watch' or the SessionStart hook.)",
+      "trigger": "PostFileCreate",
+      "matcher": "jobs[\\\\/]failed[\\\\/].*\\.(json|crew)$",
+      "action": { "type": "command", "command": "python .kiro/hooks/crew_watch.py --once" },
+      "timeout": 120
+    }
+  ]
+}

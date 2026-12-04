@@ -1,0 +1,22 @@
+# Tasks: language simulators
+
+- [x] 1. Unified result and trace schema
+  - [x] 1.1 `Interp` base: ticks, trace head/tail, frames, fault object (R1, R2)
+  - [x] 1.2 AST-whitelisted expression evaluator with per-language hooks
+  - [x] 1.3 `BlockInterp` for IF/THEN/ELSE and DO/END
+  - [x] 1.4 `run_program` registry and 8086 adapter
+- [x] 2. Base interpreters: HLASM, COBOL, PL/I, REXX, CLIST, C (R2)
+- [x] 3. COBOL files and tables (R3)
+  - [x] 3.1 `DatasetStore` and DD resolution
+  - [x] 3.2 SELECT/FD parsing, group records, OPEN/READ/WRITE/CLOSE, FILE STATUS
+  - [x] 3.3 OCCURS tables with bounds checks
+- [x] 4. PL/I conditions: ON units, SIGNAL, GO TO, file I/O (R4)
+- [x] 5. REXX stems and DROP (R5)
+- [x] 6. HLASM: MVC, CLC, MVI, CLI, EBCDIC, storage view (R6)
+- [x] 7. C structs, heap tracking, leak report, stdio (R7)
+- [x] 8. Explainer text and patchers for the new fault kinds
+- [x] 9. Tests
+  - [x] 9.1 One passing and one failing program per language
+  - [x] 9.2 Feature tests for every requirement above
+  - [x] 9.3 Preset tests that repair every fixable preset
+- [ ] 10. Future: COBOL `SORT`, PL/I `STRING` built-ins, C `realloc` and `union`

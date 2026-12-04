@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections import deque
 
 from ..cpu import ABEND_CODES, CPU, DEFAULT_MAX_STEPS, AsmError, assemble
+from ..datasets import DatasetStore
 from .cint import C
 from .clist import CLIST
 from .cobol import Cobol
@@ -55,16 +56,22 @@ def _run_asm(source: str, max_steps: int) -> dict:
             "stack_trace": [], "trace": trace, "trace_tail": list(tail)[-16:], "snapshot": snap}
 
 
-def run_program(lang: str, source: str, max_steps: int | None = None) -> dict:
+def run_program(lang: str, source: str, max_steps: int | None = None, store: DatasetStore | None = None,
+                datasets: dict | None = None) -> dict:
+    """Run source in any supported language. `store` carries the DDs of a JCL step; `datasets` seeds a standalone run."""
     if lang == "asm":
         return _run_asm(source, max_steps or DEFAULT_MAX_STEPS)
     cls = INTERPRETERS.get(lang)
     if cls is None:
         raise ValueError(f"unsupported language '{lang}'")
+    store = store or DatasetStore(datasets)
     try:
         interp = cls(source, max_steps=max_steps or 20_000)
+        interp.ds = store
     except Abend as a:
         return _failure(lang, a.kind, a.message)
     except Exception as e:  # malformed source must never take the API down
         return _failure(lang, "SYNTAX_ERROR", f"{type(e).__name__}: {e}")
-    return interp.run()
+    res = interp.run()
+    res["datasets"] = store.snapshot()
+    return res

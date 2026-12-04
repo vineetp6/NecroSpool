@@ -12,7 +12,7 @@ from datetime import datetime
 from . import dumps
 from .cpu import CPU, COND, JUMPS, REG8, AsmError, assemble
 from .explain import explain
-from . import patchers
+from . import patchers, reports
 from .jcl import parse_jcl, run_job
 from .langs import EXT, run_program
 
@@ -173,12 +173,24 @@ def check_lang(lang: str, source: str):
     return ("fault" if res["fault"] else "ok"), res
 
 
+def verify_detail(lang: str, text: str) -> dict:
+    """Re-run a program or job in the simulator. Returns {ok, rc, summary, output}."""
+    if lang == "jcl":
+        r = run_job(text.replace("\r\n", "\n"), persist=False)
+        return {"ok": r["status"] == "COMPLETED", "rc": r["rc"], "output": "\n".join(r["log"][-14:]),
+                "summary": f"job {r['status']} RC={r['rc']:04d}"}
+    status, res = check_lang(lang, text)
+    if status == "ok":
+        return {"ok": True, "rc": res.get("exit_code") or 0, "output": res.get("output", ""), "summary": f"ran {res['steps']} steps clean"}
+    if status == "syntax":
+        return {"ok": False, "rc": 12, "output": "", "summary": f"syntax error on line {res.line}: {res.message}"}
+    f = res["fault"]
+    return {"ok": False, "rc": 8, "output": res.get("output", ""), "summary": f"{f['abend']} {f['kind']} at line {f['line']}"}
+
+
 def verify(lang: str, text: str) -> bool:
     """True when the (patched) program or job now runs cleanly. Used by every provider."""
-    if lang == "jcl":
-        return run_job(text.replace("\r\n", "\n"), persist=False)["status"] == "COMPLETED"
-    return check_lang(lang, text)[0] == "ok"
-
+    return verify_detail(lang, text)["ok"]
 
 class _Log:
     def __init__(self):
@@ -279,7 +291,8 @@ def repair_dump(dump: dict) -> dict:
     lp.write_text("\n".join(f"{e['ts']} [{e['agent']}] {e['level']}: {e['msg']}" for e in log.entries) + "\n",
                   encoding="utf-8")
     paths["log"] = str(lp)
+    diff = unified_diff(original, patched, f"source.{EXT[lang]}") if changed else ""
+    report = reports.build_report(dump, ex, log.entries, diff, verify_detail(lang, patched), provider="offline", verdict=verdict)
     return {"dump_id": dump["id"], "target": lang, "lang": lang, "verified": verified and changed,
             "verdict": verdict, "patched": patched if changed else None, "original": original,
-            "diff": unified_diff(original, patched, f"source.{EXT[lang]}") if changed else "",
-            "log": log.entries, "files": paths}
+            "diff": diff, "report": report, "log": log.entries, "files": paths}

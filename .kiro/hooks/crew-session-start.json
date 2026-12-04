@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Crew: pick up pending crash dumps",
+      "description": "When a session starts, run the Kiro Crew loop for every dump requested through Crew mode. Silent no-op when Crew is disabled or the adapter is deleted.",
+      "trigger": "SessionStart",
+      "action": { "type": "command", "command": "python .kiro/hooks/crew_watch.py --once --quiet" },
+      "timeout": 120
+    }
+  ]
+}

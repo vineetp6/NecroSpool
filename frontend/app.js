@@ -6,12 +6,12 @@ const KIND = { asm: "cpu", hlasm: "cpu", jcl: "jcl" }; // everything else is "va
 const kindOf = (l) => KIND[l] || "vars";
 const REG_ORDER = ["AX", "BX", "CX", "DX", "SI", "DI", "BP", "SP", "IP"];
 const FLAG_ORDER = ["CF", "PF", "AF", "ZF", "SF", "OF"];
-const MEM_COLS = ["name", "addr", "offset", "len", "pic", "value"];
+const MEM_COLS = ["name", "addr", "offset", "len", "pic", "value", "note"];
 
 const st = {
   lang: "asm", buffers: {}, presets: [], cfg: { crew_enabled: false }, mode: "offline",
   sid: null, loaded: null, prev: null, dumpId: null, repair: null, run: null, idx: -1,
-  curLine: null, errLine: null, poll: null,
+  curLine: null, errLine: null, poll: null, datasets: null, title: null,
 };
 
 /* ---------- plumbing ---------- */
@@ -108,6 +108,7 @@ function setLang(lang) {
   $("code").value = st.buffers[lang] ?? (st.presets.find((p) => p.lang === lang && !p.buggy) || {}).source ?? "";
   resetRun();
   setDump(null);
+  st.datasets = st.title = null;
   fillPresets();
   renderGutter();
   renderEmptyInspector();
@@ -126,6 +127,8 @@ function loadPreset(name) {
   const p = st.presets.find((x) => x.lang === st.lang && x.name === name);
   if (!p) return;
   $("code").value = p.source;
+  st.datasets = p.datasets && Object.keys(p.datasets).length ? p.datasets : null;
+  st.title = null;
   resetRun();
   setDump(null);
   renderEmptyInspector();
@@ -135,7 +138,10 @@ function loadPreset(name) {
 
 /* ---------- inspector renderers ---------- */
 function renderEmptyInspector() {
-  for (const id of ["regs", "stack", "vars", "frames", "memory", "steps", "dds"]) fillTable(id, []);
+  for (const id of ["regs", "stack", "vars", "frames", "memory", "steps", "dds", "stems", "files", "lineage", "datasets"]) fillTable(id, []);
+  for (const id of ["stems-box", "files-box", "datasets-box", "hlasm-mem"]) show(id, false);
+  $("memdump").textContent = "";
+  $("mem-note").textContent = "";
   $("flags").replaceChildren();
   $("console").textContent = "";
   $("rcs").textContent = "";
@@ -159,6 +165,7 @@ function renderCpu(state) {
     renderRegisters(Object.entries(state.regs).map(([k, v]) => ({ key: k, raw: v, cells: [k, hex(v, 8) + "h", String(v >>> 0), String(v)] })));
     for (let i = 0; i < 4; i++) f.appendChild(el("span", `CC=${i}`, "flag" + (state.psw_cc === i ? " on" : "")));
     renderStack(state.stack || [], (state.stack || []).length);
+    renderMemDump(state);
     return;
   }
   renderRegisters(REG_ORDER.map((r) => {
@@ -169,8 +176,52 @@ function renderCpu(state) {
   for (const k of FLAG_ORDER) f.appendChild(el("span", `${k}=${state.flags[k]}`, "flag" + (state.flags[k] ? " on" : "")));
   renderStack(state.stack, state.stack_depth);
 }
+/* HLASM storage as a classic dump: address, 4 words of hex, and the EBCDIC text beside it. */
+function renderMemDump(state) {
+  const m = state.mem;
+  show("hlasm-mem", !!m);
+  if (!m) return;
+  const labelAt = {};
+  for (const [k, a] of Object.entries(state.mem_labels || {})) labelAt[a] = k;
+  const lines = [];
+  for (let off = 0; off < m.hex.length / 2; off += 16) {
+    const chunk = m.hex.slice(off * 2, off * 2 + 32);
+    const words = chunk.match(/.{1,8}/g) || [];
+    const names = Object.entries(labelAt).filter(([a]) => +a >= m.base + off && +a < m.base + off + 16).map(([a, k]) => `${k}+${(+a - m.base - off).toString(16)}`);
+    lines.push(`${hex(m.base + off)}  ${words.join(" ").padEnd(35)}  |${m.ebcdic.slice(off, off + 16).padEnd(16)}|  ${names.join(" ")}`);
+  }
+  $("memdump").textContent = lines.join("\n") || "(no storage defined)";
+  $("mem-info").textContent = `${m.hex.length / 2} bytes from ${hex(m.base)}h`;
+}
+
+function renderStems(stems) {
+  const rows = [];
+  for (const [stem, s] of Object.entries(stems || {})) {
+    if (s.default !== null && s.default !== undefined) rows.push({ cells: [stem, "(default)", String(s.default)] });
+    for (const [tail, v] of Object.entries(s.members)) rows.push({ cells: [stem, tail, String(v)] });
+  }
+  show("stems-box", rows.length > 0);
+  fillTable("stems", rows);
+}
+
+function renderFiles(state) {
+  const rows = [];
+  for (const f of state.files || []) rows.push({ cells: [f.name + (f.assign ? " > " + f.assign : ""), f.open || f.mode || "", String(f.position ?? ""), String(f.records ?? "")] });
+  for (const [cond, line] of Object.entries(state.handlers || {})) rows.push({ cells: ["ON " + cond, "handler", "line " + line, ""] });
+  show("files-box", rows.length > 0);
+  fillTable("files", rows);
+}
+
+function renderDatasets(ds) {
+  const rows = Object.entries(ds || {}).map(([k, v]) => ({ cells: [k, String(v.length), v[0] ?? ""] }));
+  show("datasets-box", rows.length > 0);
+  fillTable("datasets", rows);
+}
+
 function renderVars(state) {
   const vars = state.vars || {};
+  renderStems(state.stems);
+  renderFiles(state);
   fillTable("vars", Object.keys(vars).length ? Object.entries(vars).map(([k, v]) => ({ cells: [k, pretty(v)] })) : [{ cells: ["(none)", ""] }]);
   const frames = state.stack || [];
   fillTable("frames", frames.length ? frames.map((f, i) => ({ cells: [String(i), f.name, "line " + f.line], cls: i === 0 ? "" : "" })) : [{ cells: ["", "(no active calls)", ""] }]);
@@ -187,6 +238,7 @@ function renderVars(state) {
     tb.appendChild(tr);
   }
   if (!mem.length) tb.appendChild(el("tr")).appendChild(el("td", "(no fixed storage for this language)", "dim"));
+  $("mem-note").textContent = mem.some((m) => String(m.name).startsWith("heap#")) ? "(includes heap blocks)" : "";
 }
 
 function renderJob(r) {
@@ -199,6 +251,8 @@ function renderJob(r) {
   for (const e of r.errors || []) lines.push(`L${e.line} ${e.code} ${e.message}`);
   lines.push(`MAXRC=${String(r.rc).padStart(4, "0")}  JOB ${r.status}`);
   for (const a of r.abends || []) lines.push(`ABEND ${a.code} in ${a.step}: ${a.kind}`);
+  fillTable("lineage", (r.lineage || []).map((l) => ({ cells: [l.step, l.dd, l.dsn, l.resolved, l.disp, String(l.records), l.action] })));
+  if (r.expansions && r.expansions.length) for (const x of r.expansions) lines.push(`PROC ${x.proc} expanded as ${x.call} (${Object.entries(x.params).map(([k, v]) => k + "=" + v).join(", ") || "no parameters"})`);
   $("rcs").textContent = lines.join("\n");
   $("console").textContent = r.steps.map((s) => (s.output ? `[${s.name}] ${s.output}` : "")).join("");
 }
@@ -257,6 +311,7 @@ async function refreshExplain(useDump) {
   // In Crew mode with no report yet, keep the instant offline analysis on screen instead of a "waiting" stub.
   if (data.analysis && !(data.mode === "crew" && !data.report)) showAnalysis(data.analysis, { trace: data.stack_trace, text: data.report });
   showNotes(data.line_notes || [], st.errLine);
+  if (data.report) showReport(data.report);
   if (data.note) setStatus(data.note);
   return data;
 }
@@ -322,7 +377,7 @@ async function ensureAsm() {
 
 /* ---------- other languages: run once, replay the unified trace ---------- */
 async function runTrace(persist) {
-  const r = await api("/api/run", { lang: st.lang, source: $("code").value, persist });
+  const r = await api("/api/run", { lang: st.lang, source: $("code").value, persist, datasets: st.datasets || undefined });
   st.run = r;
   st.loaded = $("code").value;
   if (r.fault && r.dump_id) onFault(r.dump_id, r.explanation);
@@ -345,6 +400,7 @@ function renderTraceAt(i) {
   const e = t[Math.min(i, t.length - 1)];
   const state = last ? r.state : e.state || r.state;
   if (kindOf(st.lang) === "cpu") renderCpu(state); else renderVars(state);
+  renderDatasets(last ? r.datasets : null);
   $("console").textContent = last ? r.output : t.slice(0, i + 1).map((x) => x.output).join("");
   st.curLine = last ? null : e.line;
   st.errLine = last && r.fault ? r.fault.line : null;
@@ -393,6 +449,7 @@ async function submitJob() {
   if (bad) onFault(r.dump_id, r.explanation);
   else { setDump(null); showAnalysis(null); }
   showBottom(bad ? "pane-dumps" : "pane-job");
+  guarded(loadCatalog);
 }
 
 /* ---------- repair ---------- */
@@ -413,6 +470,7 @@ async function showRepair(r, animate) {
   out.appendChild(el("div", `\n=== VERDICT: ${r.verdict} (${r.mode.toUpperCase()}) ===` + (r.note ? `\n${r.note}` : ""), r.verified ? "" : "bad"));
   showDiff(r.diff);
   st.repair = r;
+  showReport(r.report);
   $("btn-apply").disabled = !r.patched;
   $("btn-apply").textContent = r.patched && !r.verified ? "APPLY (UNVERIFIED) & RE-RUN" : "APPLY PATCH & RE-RUN";
   showCp(r.patched ? "cp-diff" : "cp-log");
@@ -463,6 +521,144 @@ async function applyPatch() {
   await runCurrent();
 }
 
+
+/* ---------- markdown report (DOM-built, never innerHTML) ---------- */
+function inlineMd(text) {
+  const frag = document.createDocumentFragment();
+  for (const part of text.split(/(`[^`]+`|\*\*[^*]+\*\*)/)) {
+    if (!part) continue;
+    if (part.startsWith("`")) frag.appendChild(el("code", part.slice(1, -1)));
+    else if (part.startsWith("**")) frag.appendChild(el("strong", part.slice(2, -2)));
+    else frag.appendChild(document.createTextNode(part));
+  }
+  return frag;
+}
+
+function renderMd(md) {
+  const root = document.createDocumentFragment();
+  const lines = md.split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    let m;
+    if (l.startsWith("```")) {
+      const lang = l.slice(3).trim(), pre = el("pre");
+      for (i++; i < lines.length && !lines[i].startsWith("```"); i++) {
+        const cls = lang === "diff" ? (lines[i].startsWith("+") && !lines[i].startsWith("+++") ? "diff-add" : lines[i].startsWith("-") && !lines[i].startsWith("---") ? "diff-del" : lines[i].startsWith("@@") ? "diff-hunk" : "") : "";
+        pre.appendChild(el("div", lines[i] || " ", cls));
+      }
+      i++;
+      root.appendChild(pre);
+    } else if ((m = l.match(/^(#{1,3})\s+(.*)$/))) {
+      root.appendChild(el("h" + m[1].length, m[2]));
+      i++;
+    } else if (l.startsWith("|")) {
+      const rows = [];
+      for (; i < lines.length && lines[i].startsWith("|"); i++) if (!/^\|[-| ]+\|$/.test(lines[i])) rows.push(lines[i].replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|")));
+      const table = el("table");
+      rows.forEach((r, k) => { const tr = el("tr"); r.forEach((c) => { const cell = el(k === 0 ? "th" : "td"); cell.appendChild(inlineMd(c)); tr.appendChild(cell); }); table.appendChild(tr); });
+      root.appendChild(table);
+    } else if (/^\s*(-|\d+\.)\s+/.test(l)) {
+      const ordered = /^\s*\d+\./.test(l), list = el(ordered ? "ol" : "ul");
+      for (; i < lines.length && /^\s*(-|\d+\.)\s+/.test(lines[i]); i++) { const li = el("li"); li.appendChild(inlineMd(lines[i].replace(/^\s*(-|\d+\.)\s+/, ""))); list.appendChild(li); }
+      root.appendChild(list);
+    } else if (l.trim()) {
+      const p = el("p"); p.appendChild(inlineMd(l)); root.appendChild(p); i++;
+    } else i++;
+  }
+  return root;
+}
+
+function showReport(md) {
+  const box = $("report-view");
+  box.replaceChildren();
+  if (md) box.appendChild(renderMd(md)); else box.textContent = "NO REPORT YET. RUN AUTO-REPAIR.";
+}
+
+/* ---------- catalog ---------- */
+async function loadCatalog() {
+  const c = await api("/api/catalog");
+  const rows = [];
+  for (const g of c.gdgs) {
+    if (!g.generations.length) rows.push({ cells: [g.base, "-", "(no generations)", "", ""] });
+    for (const x of g.generations) rows.push({ cells: [g.base, "G" + String(x.gen).padStart(4, "0"), x.name, String(x.records), x.job] });
+  }
+  for (const d of c.datasets) rows.push({ cells: [d.name, "", "(cataloged dataset)", String(d.records), ""] });
+  fillTable("catalog", rows);
+}
+
+/* ---------- haunted job gallery ---------- */
+async function openGallery() {
+  const list = $("gallery-list");
+  if (!list.childElementCount) {
+    for (const g of await api("/api/gallery")) {
+      const card = el("div", null, "card");
+      const h = el("h3");
+      h.append(el("span", g.difficulty, "badge " + g.difficulty), el("span", ($("lang").querySelector(`option[value="${g.lang}"]`) || {}).textContent || g.lang, "badge"), g.title);
+      const hint = el("p", "HINT: " + g.hint, "hint hidden");
+      const bar = el("div", null, "controls");
+      const load = el("button", "LOAD IN CRT");
+      const hb = el("button", "HINT");
+      hb.addEventListener("click", () => hint.classList.toggle("hidden"));
+      load.addEventListener("click", () => { loadHaunted(g); show("gallery", false); });
+      bar.append(load, hb);
+      card.append(h, el("p", "LEARN: " + g.objective), hint, bar);
+      list.appendChild(card);
+    }
+  }
+  show("gallery", true);
+}
+
+function loadHaunted(g) {
+  setLang(g.lang);
+  $("code").value = g.source;
+  st.buffers[g.lang] = g.source;
+  st.datasets = g.datasets && Object.keys(g.datasets).length ? g.datasets : null;
+  st.title = g.title;
+  renderGutter();
+  setStatus(`HAUNTED JOB LOADED: ${g.title} [${g.difficulty}]. RUN IT, THEN DEBUG.`);
+  showCp("cp-analysis");
+}
+
+/* ---------- shareable dumps ---------- */
+const share = { bundle: null, markdown: "", link: "" };
+
+function download(name, text, type) {
+  const a = el("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function shareDump() {
+  const r = await api("/api/share", { lang: st.lang, source: $("code").value, title: st.title || undefined, datasets: st.datasets || undefined });
+  share.bundle = r.bundle;
+  share.markdown = r.markdown;
+  share.link = location.origin + location.pathname + r.hash;
+  $("share-link").value = share.link;
+  const f = r.bundle.fault;
+  $("share-info").textContent = (f ? `${f.abend} ${f.kind} at line ${f.line}. ` : "Runs clean. ") + `Link is ${r.bytes} characters.`;
+  $("share-preview").textContent = r.markdown.split("\n").slice(0, 14).join("\n");
+  show("share-dlg", true);
+  try { await navigator.clipboard.writeText(share.link); setStatus("PERMALINK COPIED TO THE CLIPBOARD."); } catch (_) { $("share-link").select(); setStatus("COPY THE LINK FROM THE SHARE PANEL."); }
+}
+
+async function openSharedLink() {
+  const m = location.hash.match(/^#share=([\w-]+)$/);
+  if (!m) return;
+  const { bundle } = await api("/api/share/open", { token: m[1] });
+  setLang(bundle.lang);
+  $("code").value = bundle.source;
+  st.buffers[bundle.lang] = bundle.source;
+  st.datasets = bundle.datasets && Object.keys(bundle.datasets).length ? bundle.datasets : null;
+  st.title = bundle.title || null;
+  renderGutter();
+  await runCurrent();
+  const want = bundle.fault, got = st.run ? st.run.fault : null;
+  setStatus(`SHARED DUMP OPENED${bundle.title ? ": " + bundle.title : ""}. ` + (want ? `EXPECTED ${want.abend} ${want.kind} AT LINE ${want.line}` : "EXPECTED A CLEAN RUN") +
+    (got !== undefined && got !== null && want && got.kind === want.kind && got.line === want.line ? " - REPRODUCED EXACTLY." : "."), !!want);
+}
 /* ---------- dumps ---------- */
 async function loadDumps() {
   const ul = $("dump-list");
@@ -531,9 +727,21 @@ async function boot() {
   $("btn-repair").addEventListener("click", () => guarded(autoRepair));
   $("btn-apply").addEventListener("click", () => guarded(applyPatch));
   $("btn-refresh").addEventListener("click", () => guarded(loadDumps));
+  $("btn-gallery").addEventListener("click", () => guarded(openGallery));
+  $("gallery-close").addEventListener("click", () => show("gallery", false));
+  $("btn-share").addEventListener("click", () => guarded(shareDump));
+  $("share-close").addEventListener("click", () => show("share-dlg", false));
+  $("share-copy").addEventListener("click", () => guarded(async () => { await navigator.clipboard.writeText(share.link); setStatus("PERMALINK COPIED."); }));
+  $("share-json").addEventListener("click", () => share.bundle && download("necrospool-dump.json", JSON.stringify(share.bundle, null, 2), "application/json"));
+  $("share-md").addEventListener("click", () => share.markdown && download("necrospool-dump.md", share.markdown, "text/markdown"));
+  $("btn-catalog").addEventListener("click", () => guarded(loadCatalog));
+  $("btn-catalog-reset").addEventListener("click", () => guarded(async () => { await api("/api/catalog/reset", {}); await loadCatalog(); }));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { show("gallery", false); show("share-dlg", false); } });
   for (const b of document.querySelectorAll("#cp-tabs .tab")) b.addEventListener("click", () => showCp(b.dataset.pane));
   for (const b of document.querySelectorAll("#bottom-tabs .tab")) b.addEventListener("click", () => showBottom(b.dataset.pane));
   guarded(loadDumps);
+  guarded(loadCatalog);
+  guarded(openSharedLink);
 }
 
 window.addEventListener("DOMContentLoaded", boot);

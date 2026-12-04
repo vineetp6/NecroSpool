@@ -226,6 +226,8 @@ class Interp(Hooks):
         self.tail: deque = deque(maxlen=32)
         self._last = None
         self.exit_code = None
+        self.ds = None  # DatasetStore, injected by run_program
+        self.warnings: list[str] = []
 
     def view(self) -> dict: return {}
     def execute(self): raise NotImplementedError
@@ -289,7 +291,7 @@ class Interp(Hooks):
         return {"lang": self.lang, "status": "faulted" if fault else "halted", "steps": min(self.steps, self.max_steps),
                 "output": "".join(self.out), "cc": self.cc, "exit_code": self.exit_code, "fault": fault,
                 "state": self.view(), "stack_trace": [dict(f) for f in reversed(self.frames)],
-                "trace": trace, "trace_tail": list(self.tail)[-16:]}
+                "trace": trace, "trace_tail": list(self.tail)[-16:], "warnings": list(self.warnings)}
 
 
 # ------------------------------------------------------------ DO/END style blocks

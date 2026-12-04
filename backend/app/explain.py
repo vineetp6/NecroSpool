@@ -25,10 +25,13 @@ FIXES = {
     ("DATA_EXCEPTION", "pli"): "Give FIXED DECIMAL variables an INIT value before using them.",
     ("DATA_EXCEPTION", "rexx"): "Assign a number to the variable before arithmetic. An unset REXX symbol evaluates to its own name.",
     ("DATA_EXCEPTION", "clist"): "SET the &variable to a number before arithmetic, and check it with &DATATYPE if the source is user input.",
-    ("INVALID_POINTER", "c"): "Make sure a pointer is non-NULL and points at live storage before it is dereferenced, and do not return pointers to locals.",
     ("INVALID_POINTER", "hlasm"): "Load a valid base register (LA/L) before using D(B) addressing. Storage below X'100' is protected.",
     ("DIVIDE_BY_ZERO", "cobol"): "Test the divisor (IF X = 0) or use ON SIZE ERROR before DIVIDE/COMPUTE.",
     ("DIVIDE_BY_ZERO", "hlasm"): "Test the divisor with LTR/BZ before DR/D.",
+    ("DIVIDE_BY_ZERO", "pli"): "Test the divisor, or add ON ZERODIVIDE so the program can recover instead of abending.",
+    ("SUBSCRIPT_RANGE", "pli"): "Keep subscripts within the declared bounds, or add ON SUBSCRIPTRANGE to handle the condition.",
+    ("FILE_ERROR", "pli"): "Add ON ENDFILE(file) before reading, so end of file sets a flag instead of abending.",
+    ("INVALID_POINTER", "c"): "Make sure a pointer is non-NULL and points at live storage before it is dereferenced. Never use a pointer after free(), and never return the address of a local.",
 }
 
 
@@ -77,6 +80,27 @@ def explain(fault: dict, cpu: dict | None = None, jcl_errors: list | None = None
         title = f"{abend} ADDRESSING EXCEPTION"
         lines = [f"{where} touched storage the program does not own.", fault.get("message", ""), state]
         fix = "Check the pointer or base register before using it."
+    elif kind == "SUBSCRIPT_RANGE":
+        title = f"{abend} SUBSCRIPT OUT OF RANGE"
+        lines = [f"{where} used a table subscript outside the declared bounds.", fault.get("message", ""), state,
+                 "Subscripts are 1-based in COBOL and PL/I: a table declared OCCURS 5 has valid subscripts 1 to 5."]
+        fix = "Check the subscript against the OCCURS count before using it (a loop that runs one step too far is the usual cause)."
+    elif kind == "HEAP_ERROR":
+        title = f"{abend} HEAP FAULT"
+        lines = [f"{where} corrupted the heap.", fault.get("message", ""), state]
+        fix = "Free each malloc/calloc block exactly once, and set the pointer to NULL after free()."
+    elif kind in ("FILE_ERROR", "OPEN_ERROR"):
+        title = f"{abend} " + ("OPEN ERROR" if kind == "OPEN_ERROR" else "I/O ERROR")
+        lines = [f"{where} could not use a file.", fault.get("message", "")]
+        fix = "Check the DD statement name matches the program, the dataset exists, and OPEN/READ/WRITE use the right mode. Test FILE STATUS to handle errors without abending."
+    elif kind == "DATASET_NOT_FOUND":
+        title = "S013 DATA SET NOT FOUND"
+        lines = [fault.get("message", ""), "The step could not allocate a dataset named on a DD statement."]
+        fix = "Create the dataset earlier in the job (DISP=(NEW,PASS) or (NEW,CATLG)), or correct the DSN or GDG generation number."
+    elif kind == "CONDITION":
+        title = "U0100 UNHANDLED CONDITION"
+        lines = [f"{where} raised a condition that no ON unit handled.", fault.get("message", "")]
+        fix = "Add an ON unit for the condition, or fix the statement that raises it."
     elif kind == "SPECIFICATION":
         title = "S0C6 SPECIFICATION EXCEPTION"
         lines = [f"{where} used an operand that violates an architecture rule.", fault.get("message", "")]

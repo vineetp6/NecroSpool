@@ -86,6 +86,12 @@ def patch_cobol(lines, fault):
         ind = _indent(lines[ln - 1])
         _insert(lines, ln - 1, [f"{ind}IF {d} = 0", f"{ind}    MOVE 1 TO {d}", f"{ind}END-IF"])
         return f"Guarded line {ln}: if {d} is 0 it is set to 1 before dividing (review this default)."
+    if k == "SUBSCRIPT_RANGE" and (r := re.search(r"valid range 1\.\.(\d+)", fault["message"])):
+        for i in range(ln - 1, -1, -1):  # an off-by-one loop bound: clamp UNTIL i > M to the table size
+            m = re.match(r"^(\s*PERFORM\s+VARYING\s+\S+\s+FROM\s+\S+\s+BY\s+\S+\s+UNTIL\s+\S+\s*>\s*)(\d+)(.*)$", lines[i], re.I)
+            if m and int(m.group(2)) > int(r.group(1)):
+                lines[i] = f"{m.group(1)}{r.group(1)}{m.group(3)}"
+                return f"Loop on line {i + 1} ran past the table. Its upper bound is now {r.group(1)}, the OCCURS count."
     if k == "INFINITE_LOOP": return fix_loop("cobol", lines, ln)
 
 
@@ -100,6 +106,12 @@ def patch_pli(lines, fault):
     if k == "DIVIDE_BY_ZERO" and (d := _divisor(lines[ln - 1])):
         _insert(lines, ln - 1, [f"{_indent(lines[ln - 1])}IF {d} = 0 THEN {d} = 1;   /* {TAG} */"])
         return f"Guarded line {ln}: if {d} is 0 it is set to 1 before dividing (review this default)."
+    if k == "SUBSCRIPT_RANGE" and (r := re.search(r"\(1:(\d+)\)", fault["message"])):
+        for i in range(ln - 1, -1, -1):
+            m = re.match(r"^(\s*DO\s+\w+\s*=\s*\d+\s+TO\s+)(\d+)(.*)$", lines[i], re.I)
+            if m and int(m.group(2)) > int(r.group(1)):
+                lines[i] = f"{m.group(1)}{r.group(1)}{m.group(3)}"
+                return f"Loop on line {i + 1} ran past the array. Its upper bound is now {r.group(1)}, the declared size."
     if k == "INFINITE_LOOP": return fix_loop("pli", lines, ln)
 
 
@@ -109,7 +121,7 @@ def _patch_script(lang, lines, fault, guard, init):
         _insert(lines, ln - 1, [f"{_indent(lines[ln - 1])}{guard.format(v=d)}"])
         return f"Guarded line {ln}: if {d} is 0 it is set to 1 before dividing (review this default)."
     if k in ("DATA_EXCEPTION", "UNDEFINED"):
-        m = re.search(r"'(\w+)' is not numeric|&(\w+) has no value", fault["message"])
+        m = re.search(r"'([\w.]+)' is not numeric|&(\w+) has no value", fault["message"])
         bad = (m.group(1) or m.group(2)) if m else None
         if not bad: return None
         for i, l in enumerate(lines):  # a variable assigned text instead of a number
@@ -138,6 +150,15 @@ def patch_c(lines, fault):
             if m:
                 lines[i:i + 1] = [f"{m.group(1)}int {m.group(2)}_buf = 0;   // {TAG}", f"{m.group(1)}int *{m.group(2)} = &{m.group(2)}_buf;"]
                 return f"Pointer {m.group(2)} was NULL. It now points at a local variable."
+    if k == "HEAP_ERROR" and "Double free" in fault["message"]:
+        lines[ln - 1] = f"{_indent(lines[ln - 1])}// {TAG}: removed double free: {lines[ln - 1].strip()}"
+        return f"Line {ln} freed a block that was already freed. Removed the second free()."
+    if k == "INVALID_POINTER" and (f := re.search(r"freed at line (\d+)", fault["message"])) and int(f.group(1)) < ln:
+        fl = int(f.group(1))
+        moved = lines[fl - 1].strip()
+        _insert(lines, ln, [f"{_indent(lines[ln - 1])}{moved}   // {TAG}: free moved after the last use"])
+        lines[fl - 1] = f"{_indent(lines[fl - 1])}// {TAG}: free moved below line {ln}"
+        return f"The block was used on line {ln} after the free() on line {fl}. Moved the free() to after the use."
     if k == "DIVIDE_BY_ZERO" and (d := _divisor(lines[ln - 1])):
         _insert(lines, ln - 1, [f"{_indent(lines[ln - 1])}if ({d} == 0) {d} = 1;   // {TAG}"])
         return f"Guarded line {ln}: if {d} is 0 it is set to 1 before dividing (review this default)."

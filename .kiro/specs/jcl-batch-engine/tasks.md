@@ -1,0 +1,22 @@
+# Tasks: JCL batch engine
+
+- [x] 1. Parser and runner base: JOB, EXEC, DD, COND, EVEN, ONLY, abend list, MISSING_DD (R1, R3.1)
+- [x] 2. PROCs (R2)
+  - [x] 2.1 Extract inline `PROC ... PEND`
+  - [x] 2.2 Expand `EXEC` calls with `&SYMBOL` substitution and prefixed step names
+  - [x] 2.3 Cataloged mock PROCs
+  - [x] 2.4 `//procstep.DD` overrides and error kinds
+  - [x] 2.5 Preserve user-deck line numbers through expansion
+- [x] 3. IF/THEN/ELSE/ENDIF (R3.2 to R3.4)
+  - [x] 3.1 Parse and validate conditions
+  - [x] 3.2 `IfCond` evaluator
+  - [x] 3.3 Run steps in IF blocks after an abend
+- [x] 4. Datasets and GDGs (R4)
+  - [x] 4.1 `Catalog`, `DatasetStore`, GDG naming and limit
+  - [x] 4.2 `JobData`: allocation, dispositions, lineage
+  - [x] 4.3 Commit on success, rollback on abend, dry runs on a clone
+  - [x] 4.4 Open of an unallocated DD abends S013
+- [x] 5. API: `/api/catalog`, `/api/catalog/reset`, lineage in job results
+- [x] 6. UI: lineage table, catalog tab, step table with IF and COND
+- [x] 7. Tests for every requirement
+- [ ] 8. Future: `//SET`, `INCLUDE`, `DD DISP=MOD` on GDGs, `RESTART=`

@@ -4,8 +4,9 @@ from __future__ import annotations
 P = []
 
 
-def add(lang, name, source, buggy=False, fixable=False):
-    P.append({"lang": lang, "name": name, "buggy": buggy, "fixable": fixable, "source": source.strip("\n") + "\n"})
+def add(lang, name, source, buggy=False, fixable=False, datasets=None):
+    P.append({"lang": lang, "name": name, "buggy": buggy, "fixable": fixable, "source": source.strip("\n") + "\n",
+              "datasets": datasets or {}})
 
 
 # ---- 8086
@@ -362,3 +363,6 @@ int main() {
     return 0;
 }
 """, True)
+
+
+from . import presets_adv  # noqa: E402,F401  (registers the advanced presets)
